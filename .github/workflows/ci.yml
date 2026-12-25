@@ -29,9 +29,9 @@ jobs:
       VITE_SITE_BASE: /tiny-blogs/
       VITE_SITE_URL: https://tiny-blogs.example
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: pnpm
@@ -81,9 +81,9 @@ jobs:
       BUILD_EXPORT_TOKEN: ci-only-build-token-0123456789abcdef0123456789
       UPLOAD_DIR: ./var/uploads
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: pnpm
