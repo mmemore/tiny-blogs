@@ -1,0 +1,94 @@
+# 质量门禁：PR 与 main 上的类型、规范、单测、产物断言。
+#
+# 与 deploy.yml 的分工：deploy 只负责"能不能发"，这里负责"该不该合"。
+# 两个 job 都不注入任何真实密钥：测试用的全是当场生成的假值。
+
+name: ci
+
+on:
+  pull_request: {}
+  push:
+    branches: [main]
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  web:
+    name: 前端与产物断言
+    runs-on: ubuntu-latest
+    env:
+      # 用仓库里已提交的快照做静态内容构建，不需要 API 与数据库。
+      VITE_STATIC_CONTENT: '1'
+      CONTENT_SNAPSHOT_FILE: content/snapshot.json
+      VITE_SITE_BASE: /tiny-blogs/
+      VITE_SITE_URL: https://tiny-blogs.example
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: 构建共享契约包
+        run: pnpm --filter @tiny-blogs/shared build
+      - name: ESLint
+        run: pnpm lint
+      - name: 类型检查（三个包）
+        run: pnpm --filter @tiny-blogs/shared typecheck && pnpm --filter @tiny-blogs/api typecheck && pnpm --filter @tiny-blogs/web typecheck
+      - name: 共享包单测
+        run: pnpm --filter @tiny-blogs/shared test
+      - name: 预渲染构建
+        run: pnpm --filter @tiny-blogs/web build:ssg
+      - name: 产物断言（页面 / meta / RSS / 首屏预算）
+        run: node scripts/smoke.mjs
+
+  api:
+    name: API 集成测试
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          # 测试库与开发库分开：用例会 TRUNCATE，不碰任何真实数据。
+          MYSQL_DATABASE: tiny_blogs_test
+          MYSQL_USER: tiny_blogs
+          MYSQL_PASSWORD: ci-password
+          MYSQL_ROOT_PASSWORD: ci-root-password
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -pci-root-password --silent"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=30
+    env:
+      NODE_ENV: test
+      DB_HOST: 127.0.0.1
+      DB_PORT: '3306'
+      DB_NAME: tiny_blogs_test
+      DB_USER: tiny_blogs
+      DB_PASSWORD: ci-password
+      # 以下 secret 只在测试进程内使用，都是当场生成的假值。
+      JWT_SECRET: ci-only-jwt-secret-0123456789abcdef0123456789abcdef
+      ADMIN_PASSWORD: ci-only-admin-password
+      BUILD_EXPORT_TOKEN: ci-only-build-token-0123456789abcdef0123456789
+      UPLOAD_DIR: ./var/uploads
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: 构建共享契约包
+        run: pnpm --filter @tiny-blogs/shared build
+      - name: API 测试（supertest + 真实 MySQL）
+        run: pnpm --filter @tiny-blogs/api test

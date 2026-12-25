@@ -6,7 +6,8 @@
  */
 import { describe, expect, it } from 'vitest';
 import type { PostRecord } from './content';
-import { toPostDetail, toPostRef, toPostSummary, toTrack } from './content-view';
+import { toPostDetail, toPostSummary } from './content-projections';
+import { toPostRef, toTrack } from './content-view';
 
 /**
  * 造一条已发布的文章记录。

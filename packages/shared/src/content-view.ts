@@ -3,9 +3,14 @@
  *
  * 三个派生值——`track`（曲目号）、`readingMinutes`（时长）、`headings`（目录）——
  * 只在这里实现一次。数据库不存它们，前台不自己算，导出快照与线上接口因此不可能不一致。
+ *
+ * 本文件**不引用 Markdown 渲染器**：它被前端入口（分页、曲目号）直接引用，一旦在这里
+ * `import` 渲染器，markdown-it + highlight.js 就会被拖进首屏。需要渲染的投影函数
+ * 放在 `content-projections.ts`，由真正需要正文的调用方（API、导出）单独引用。
  */
 import type { PostRecord, TagRef } from './content';
-import { estimateReadingMinutes, renderMarkdown, type Heading } from './markdown';
+/** 只取类型：`import type` 在编译后整行消失，不会把渲染器带进产物。 */
+import type { Heading } from './markdown';
 
 /** 彩胶配色（契约 §3：橘 / 蓝 / 绿 / 莓红，四色一圈轮下去）。 */
 export type Accent = 'v1' | 'v2' | 'v3' | 'v4';
@@ -221,37 +226,6 @@ function requirePublishedSeq(post: PostRecord): number {
 }
 
 /**
- * 记录 → 列表项，阅读时长由调用方传入（详情页已经渲染过一次，不必重复解析）。
- *
- * @param post 文章记录。
- * @param readingMinutes 已算好的阅读时长。
- * @returns 列表项。
- */
-function toSummaryWith(post: PostRecord, readingMinutes: number): PostSummary {
-  return {
-    slug: post.slug,
-    title: post.title,
-    summary: post.summary,
-    publishedAt: post.publishedAt,
-    updatedAt: post.updatedAt,
-    readingMinutes,
-    track: toTrack(requirePublishedSeq(post)),
-    // 只暴露契约规定的两个字段，实体的其它列不泄漏到公开面。
-    tags: (post.tags ?? []).map((tag) => ({ name: tag.name, slug: tag.slug })),
-  };
-}
-
-/**
- * 记录 → 列表项（契约 §4.1 `toPostSummary`）。不含 `contentMd`，也不含 `html`。
- *
- * @param post 文章记录（必须已发布）。
- * @returns 列表项。
- */
-export function toPostSummary(post: PostRecord): PostSummary {
-  return toSummaryWith(post, estimateReadingMinutes(post.contentMd));
-}
-
-/**
  * 记录 → 最小引用（上下篇、归档、导出共用）。
  *
  * @param post 文章记录（必须已发布）。
@@ -262,29 +236,5 @@ export function toPostRef(post: PostRecord): PostRef {
     slug: post.slug,
     title: post.title,
     track: toTrack(requirePublishedSeq(post)),
-  };
-}
-
-/**
- * 记录 → 详情（契约 §4.1 `toPostDetail`）。
- *
- * @param post 文章记录（必须已发布）。
- * @param prev 更早的一篇，没有传 `null`。
- * @param next 更晚的一篇，没有传 `null`。
- * @returns 详情：列表项字段 + `html` + `headings` + `prev` + `next`。
- */
-export function toPostDetail(
-  post: PostRecord,
-  prev: PostRef | null = null,
-  next: PostRef | null = null,
-): PostDetail {
-  const rendered = renderMarkdown(post.contentMd);
-  return {
-    // 正文只解析一次：HTML、目录、时长来自同一次渲染。
-    ...toSummaryWith(post, rendered.readingMinutes),
-    html: rendered.html,
-    headings: rendered.headings,
-    prev,
-    next,
   };
 }

@@ -14,6 +14,9 @@ export const ROOT = resolve(fileURLToPath(import.meta.url), '..', '..', '..');
 /**
  * 读取一个环境变量：`process.env` 优先，其次根目录 `.env`。
  *
+ * 同一个键在 `.env` 里出现多次时取**最后一行**，与 Vite 读取 `.env` 的规则一致——
+ * 否则构建产物按后一个值生成，脚本却按前一个值校验，冒烟会出现假失败。
+ *
  * @param {string} key 变量名。
  * @returns {string} 值或空串。
  */
@@ -23,7 +26,7 @@ export function readEnvValue(key) {
   }
   try {
     const lines = readFileSync(resolve(ROOT, '.env'), 'utf8').split(/\r?\n/);
-    const line = lines.find((candidate) => candidate.startsWith(`${key}=`));
+    const line = lines.findLast((candidate) => candidate.startsWith(`${key}=`));
     if (line === undefined) {
       return '';
     }

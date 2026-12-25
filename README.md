@@ -76,7 +76,11 @@ pnpm smoke
 它断言：关键页面（含每篇已发布文章）都存在、文章页 HTML 源码里直接有正文、
 `<title>` / `og:title` / `og:description` / `article:published_time` 正确、
 草稿不产生目录、`/admin` 不参与预渲染、零 `fonts.googleapis.com` 直连、
-`BUILD_EXPORT_TOKEN` 的实际值不出现在任何产物里。
+`BUILD_EXPORT_TOKEN` 的实际值不出现在任何产物里；此外还有一组"可发现性与首屏预算"断言：
+每页 `<html lang="zh-CN">`、canonical 与 `og:url` 带部署子路径、每页有 `WebSite`
+（文章页另有 `BlogPosting`）结构化数据与 RSS 发现链接、`rss.xml` / `sitemap.xml` /
+`robots.txt` 齐全且条目数与快照一致（需要配置 `VITE_SITE_URL`）、**首屏脚本的静态依赖闭包里
+不含后台组件库**、首屏 JS 不超过 360 KB（当前约 310 KB）。
 
 浏览器端的端到端脚本在 `qa/`（Playwright 驱动，非 CI 门禁）：`qa/e2e-*.cjs` 主旅程与
 409 冲突场景，`qa/security-check.cjs` 做一轮安全断言。
@@ -125,6 +129,11 @@ pnpm ship    # 导出快照 → git 提交 content/ → 推送，CI 自动构建
   全量预渲染并发布——CI 上没有 API、没有数据库、也没有任何 secret；
 - 本地 `pnpm release` + `pnpm smoke` 可随时演练与 CI 完全一致的构建。
 
+构建收尾会顺带写出三份站点级文件（数据与页面同源，都来自同一份快照）：
+`rss.xml`（全文订阅源）、`sitemap.xml`、`robots.txt`（放行全站、屏蔽后台、声明 sitemap）。
+页面的 `<head>` 里另带 canonical、RSS 发现链接、`WebSite` / `BlogPosting` 结构化数据与
+`og:url`，都按「站点域名 + 部署子路径」拼绝对地址。
+
 仓库配置（一次性）：Settings → Pages → Build and deployment →
 Source 选 "GitHub Actions"。部署参数（子路径 / 站点地址）写在 workflow 的
 `env` 里：`VITE_SITE_BASE` 必须与仓库名一致（项目站点形如 `/tiny-blogs/`），
@@ -160,7 +169,7 @@ apps/api            NestJS API：内容读写、鉴权、上传、构建导出
 apps/web            Vue 3 前端（同一份代码既是 SPA 也是预渲染源）
   src/views/        前台页面；src/views/admin/ 后台页面（懒加载，不进首屏）
   src/composables/  useAsyncData（可预渲染的取数原语）、usePageMeta（head 声明）
-packages/shared     前后端共用契约：类型、Markdown 渲染器、slug/分页纯函数（CJS 单产物）
+packages/shared     前后端共用契约：类型、Markdown 渲染器、slug/分页纯函数（CJS + ESM 双产物，见 ADR-0006）
 scripts/            release.mjs（发布编排）、export-content.mjs / ship.mjs（线上发布）、smoke.mjs（构建冒烟）
 content/            线上构建的数据源：快照 JSON + 上传图片镜像（由 pnpm ship 维护）
 docs/adr            架构决策记录
@@ -177,12 +186,12 @@ qa/                 浏览器端 E2E 与安全断言脚本（非 CI 门禁）
    可能都判定为"没有冲突"。冲突检测用于兜住"另一个窗口改了同一篇"，不用于并发写安全。
 2. **曲目号上限 104**：文章在封套上按黑胶唱片的 A/B 面 × 曲目号编号（`SIDE` + `TRACK`），
    单面最多 52 首，因此全站上限 104 篇。超出后编号会重复，需要改成双唱片或多卷。
-3. **shared 契约块首访要下载一份**：`@tiny-blogs/shared` 按 ADR-0005 只出 CJS 单产物，
-   无法按导出 tree-shake（`export *` 把 markdown-it + highlight.js 带进来），
-   所以它被切成独立 chunk（约 270 KB / gzip 约 100 KB）。首访会下载，之后长期缓存命中；
-   详情页不解析 Markdown，只有关于页才真正执行渲染器。
-4. **后台组件库块偏大**：naive-ui 被切成 `admin` chunk（约 500 KB / gzip 约 160 KB），
-   只在进入 `/admin` 时加载，前台入口 chunk 里不含它的任何字节。v1 不做按组件拆包。
+3. **关于页会下载 Markdown 渲染器**：共享包出双产物后（[ADR-0006](docs/adr/0006-shared-dual-format-and-first-load-budget.md)），
+   渲染器被切成独立 chunk（约 262 KB / gzip 约 80 KB），只有关于页与后台编辑器加载；
+   文章页只消费接口给好的 HTML，不在浏览器解析 Markdown。首屏预算由 `pnpm smoke` 钉住。
+4. **中文字体按需下载**：正文用 Noto Sans SC 可变字体，按 `unicode-range` 切成 110 个子集，
+   浏览器只下载页面实际用到的字形（一篇长文实测约 880 KB）。换系统字体可以把这部分降到接近 0，
+   但会牺牲跨平台字形一致性，v1 选择保留。
 5. **发布有约 1 分钟的窗口期**：全量重建需要 2 分钟左右（本机实测 116–167 s），
    建好后原子替换。这期间线上仍是上一版内容——这是 [ADR-0004](docs/adr/0004-mysql-content-with-full-rebuild.md)
    明确的代价，换掉它需要引入增量渲染。

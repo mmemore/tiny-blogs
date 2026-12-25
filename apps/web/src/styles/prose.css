@@ -6,6 +6,33 @@
  * 也顺手省掉一个运行时依赖进前端产物。
  */
 
+/* ---------- 阅读进度条 ---------- */
+/* 贴在视口顶部的一条日晒橘：连续反馈"读到哪儿"，不占版面。 */
+.reading-progress {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 60;
+  height: 3px;
+  background: color-mix(in srgb, var(--color-ink) 10%, transparent);
+  pointer-events: none;
+}
+
+.reading-progress i {
+  display: block;
+  height: 100%;
+  background: var(--color-accent);
+  transform: scaleX(0);
+  transform-origin: 0 50%;
+  /* 进度是滚动位置的映射，不该有自己的节奏；只在允许动效时做一点平滑。 */
+  will-change: transform;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .reading-progress i {
+    transition: transform 120ms linear;
+  }
+}
+
 /* ---------- 折页封套 ---------- */
 .post-top {
   padding: 34px 56px 0;
@@ -77,9 +104,10 @@
   display: flex;
   gap: 22px;
   font-family: var(--font-mono);
-  font-size: 9.5px;
-  letter-spacing: 0.1em;
-  color: #8b8c91;
+  /* 10.5px / --color-dim：9.5px 加浅灰在小屏上既难读又不到 AA 对比度。 */
+  font-size: 10.5px;
+  letter-spacing: 0.08em;
+  color: var(--color-dim);
   text-transform: uppercase;
   flex-wrap: wrap;
 }

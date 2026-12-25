@@ -17,6 +17,7 @@ import { ApiRequestError } from '../api/client';
 import BigMark from '../components/BigMark.vue';
 import GiscusComments from '../components/GiscusComments.vue';
 import NotFoundPanel from '../components/NotFoundPanel.vue';
+import ReadingProgress from '../components/ReadingProgress.vue';
 import StateBlock from '../components/StateBlock.vue';
 import TocList from '../components/TocList.vue';
 import VinylDisc from '../components/VinylDisc.vue';
@@ -94,6 +95,7 @@ usePageMeta(() => {
     type: 'article',
     publishedTime: current.publishedAt ?? undefined,
     modifiedTime: current.updatedAt,
+    tags: current.tags.map((tag) => tag.name),
   };
 });
 
@@ -186,6 +188,9 @@ watch(
     </template>
 
     <template v-else>
+      <!-- 正文到手才显示进度条：404 与加载态没有"读到哪儿"可言 -->
+      <ReadingProgress />
+
       <div class="post-top">
         <RouterLink class="back" to="/posts">← 全部曲目</RouterLink>
 
